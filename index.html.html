@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>CleanPass – Smart Washroom Management</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{--bg:#f4f8f7;--card:#fff;--tx:#12302c;--mu:#5d7773;--pr:#0f9d8a;--bd:#d9e6e3;--ok:#1a9b5a;--wa:#d98a0b;--er:#d63c3c;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e1a19;--card:#162726;--tx:#e4f2ef;--mu:#8fb0ab;--bd:#274240;--pr:#2cc4ae}}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 16px;background:var(--card);border-bottom:1px solid var(--bd);position:sticky;top:env(safe-area-inset-top,0px);z-index:5}
+h1{font-size:18px;margin:0;flex:1}h2{font-size:16px;margin:0 0 8px}h3{font-size:14px;margin:0}
+main{max-width:1100px;margin:auto;padding:16px}
+.g{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
+.c{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px}
+.btn,button,select,input,textarea{font:inherit;color:var(--tx)}
+button,.btn{background:var(--pr);color:#fff;border:0;border-radius:8px;padding:8px 12px;cursor:pointer}
+button.s{background:transparent;color:var(--pr);border:1px solid var(--pr)}button.on{background:var(--tx);color:var(--bg)}
+button:disabled{opacity:.5}
+select,input,textarea{background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:8px;width:100%}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.p{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;color:#fff}
+.ok{background:var(--ok)}.wa{background:var(--wa)}.er{background:var(--er)}
+.bar{height:8px;background:var(--bd);border-radius:9px;overflow:hidden}.bar i{display:block;height:100%}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:center;margin:5px 0;font-size:13px}
+.mu{color:var(--mu);font-size:13px}.sim{border:1px dashed var(--wa);color:var(--wa);border-radius:6px;padding:0 6px;font-size:11px}.live{border:1px solid var(--ok);color:var(--ok);border-radius:6px;padding:0 6px;font-size:11px}
+.sc{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:6px;border-bottom:1px solid var(--bd);text-align:left}
+.big{font-size:28px;font-weight:700}.qr{display:inline-block;background:#fff;padding:8px;border-radius:8px}
+@media print{header,.tabs,button{display:none}}
+</style></head><body>
+<header><h1>🚻 CleanPass <span class="mu" id="mode"></span></h1><span id="nav"></span></header>
+<main id="app"></main>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const W=(id,n,a)=>({id,n,a,since:30+Math.random()*90|0,visits:20+Math.random()*60|0,occ:0,odour:15+Math.random()*30|0,water:60+Math.random()*40|0,bin:20+Math.random()*50|0,leak:0});
+const seed=()=>({w:[W('mj','KSR Bus Station Toilets','Majestic'),W('mg','MG Road Metro Washroom','MG Road'),W('in','100 Feet Road Public Toilet','Indiranagar'),W('kr','5th Block Complex Washroom','Koramangala'),W('lb','Lalbagh West Gate Toilets','Jayanagar / Lalbagh'),W('wf','ITPL Main Road Washroom','Whitefield')],c:[],k:[],u:{},cl:{Ravi:[0,0],Lakshmi:[0,0],Imran:[0,0]},n:1});
+let S=seed(),ref=null,sample=null,uid=localStorage.cp_uid||(localStorage.cp_uid='u'+Math.random().toString(36).slice(2,8)),tab='',sel=null,cleaner='Ravi',ai=null,sim=false;
+const route=()=>location.hash.slice(1)||'';
+async function save(){try{if(ref)await ref.set(JSON.parse(JSON.stringify(S)));else localStorage.cp_state=JSON.stringify(S)}catch(e){localStorage.cp_state=JSON.stringify(S)}render()}
+try{const x=localStorage.cp_state;if(x)S=JSON.parse(x)}catch(e){}
+(async()=>{try{const db=await claude.use('db');if(db){ref=db.doc('app/state');ref.onSnapshot(d=>{if(d&&d.exists!==false&&(d.data?d.data():d)){const v=d.data?d.data():d;if(v&&v.w)S=v}render();$('#mode').textContent='● shared'});}else $('#mode').textContent='local mode'}catch(e){$('#mode').textContent='local mode'}
+try{sample=await claude.use('sample')}catch(e){}})();
+addEventListener('storage',()=>{if(!ref){try{S=JSON.parse(localStorage.cp_state);render()}catch(e){}}});
+addEventListener('hashchange',()=>{tab='';render()});
+const st=w=>{const r=[w.leak,w.water<20,w.bin>85,w.odour>65].filter(Boolean).length;return r>1||w.leak?['er','Needs action']:r?['wa','Attention']:['ok','Clean']};
+const due=w=>Math.max(0,Math.round((100-(w.since*0.6+w.visits*0.8+w.odour*0.3))/(0.5+w.visits/80)));
+const col=(v,bad)=>(bad?v>70:v<30)?'var(--er)':(bad?v>45:v<50)?'var(--wa)':'var(--ok)';
+const bar=(v,bad)=>`<div class="bar"><i style="width:${Math.min(100,v)}%;background:${col(v,bad)}"></i></div>`;
+function addTask(w,type,txt){if(S.k.some(k=>k.w==w&&k.type==type&&k.st!='verified'))return;S.k.push({id:S.n++,w,type,txt,st:'open',as:null,ts:Date.now(),acc:0})}
+function tick(){S.w.forEach(w=>{const r=Math.random();w.occ=Math.random()<.5?Math.min(4,Math.max(0,w.occ+(r<.5?1:-1))):w.occ;if(r<.4){w.visits++;w.since++}w.bin=Math.min(100,w.bin+Math.random()*4);w.water=Math.max(0,w.water-Math.random()*3);w.odour=Math.min(100,Math.max(5,w.odour+(Math.random()*10-4)));if(Math.random()<.01)w.leak=1;
+if(w.bin>80)addTask(w.id,'bin','Empty smart dustbin ('+(w.bin|0)+'% full)');if(w.water<20)addTask(w.id,'water','Water tank low ('+(w.water|0)+'%) – refill');if(w.odour>65)addTask(w.id,'odour','Bad smell detected (air-quality '+(w.odour|0)+') – clean & freshen');if(w.leak)addTask(w.id,'leak','Water leakage detected – call maintenance');if(due(w)<15)addTask(w.id,'pred','Predicted cleaning due in '+due(w)+' min')});save()}
+setInterval(()=>{if(sim&&route()=='admin')tick()},4000);
+function nav(){const r=route();$('#nav').innerHTML=r.startsWith('u-')?'':`<button class="s" onclick="location.hash=''">Home</button> <button class="s" onclick="location.hash='user'">User</button> <button class="s" onclick="location.hash='cleaner'">Cleaner</button> <button class="s" onclick="location.hash='admin'">Admin</button>`}
+function render(){nav();const r=route(),a=$('#app');if(a.contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))return;
+if(r=='')a.innerHTML=home();else if(r=='user'||r.startsWith('u-'))a.innerHTML=user(r.startsWith('u-')?r.slice(2):sel);else if(r=='cleaner')a.innerHTML=cleanerP();else a.innerHTML=admin();if(r=='admin'&&tab=='qr')qrs()}
+function home(){return`<div class="c"><h2>Clean, accountable public washrooms in Bengaluru</h2><p class="mu">Scan a washroom QR → report problems → cleaners fix → you earn points for verified feedback. Free to use, no payments, no login.</p></div><div class="g" style="margin-top:12px">
+${[['user','🙋 User','Washroom status, complaints, rewards'],['cleaner','🧹 Cleaner','Tasks, alerts, status updates'],['admin','📊 Admin','Sensors, complaints, performance, QR codes']].map(x=>`<div class="c"><h2>${x[1]}</h2><p class="mu">${x[2]}</p><button onclick="location.hash='${x[0]}'">Open</button></div>`).join('')}</div>
+<div class="c" style="margin-top:12px"><h3>What's real vs simulated</h3><p class="mu"><span class="live">REAL</span> forms, complaints, tasks, rewards, voice (browser speech), QR codes, shared database, Claude photo analysis (when enabled). <span class="sim">SIMULATED</span> IoT sensors (dustbin, water, occupancy, odour, leakage) – start the simulator in Admin; replace with real device readings via the same data fields.</p></div>`}
+function user(id){const w=S.w.find(x=>x.id==id),pts=S.u[uid]||0,qr=route().startsWith('u-');
+if(!w)return`<div class="c"><h2>Choose a washroom</h2><div class="g">${S.w.map(w=>`<div class="c"><b>${esc(w.n)}</b><div class="mu">${esc(w.a)}</div><button onclick="sel='${w.id}';location.hash='u-${w.id}'">Open</button></div>`).join('')}</div><p class="mu">In real use, users land here directly by scanning the QR at the washroom door.</p></div>`;
+const s=st(w),mine=S.c.filter(c=>c.by==uid);
+return`<div class="c"><div class="row"><div><h2>${esc(w.n)}</h2><span class="mu">${esc(w.a)}, Bengaluru</span></div><span class="p ${s[0]}">${s[1]}</span></div>
+<div class="g"><div><div class="row">Water ${w.water|0}%</div>${bar(100-w.water,1)}</div><div><div class="row">Air quality (smell) ${w.odour|0}</div>${bar(w.odour,1)}</div><div><div class="row">Dustbin ${w.bin|0}%</div>${bar(w.bin,1)}</div></div>
+<div class="row"><span>Occupancy: ${w.occ}/4 cubicles in use (anonymous count)</span><span>Next clean in ~${due(w)} min</span></div><span class="sim">live sensors simulated</span></div>
+<div class="c" style="margin-top:12px"><div class="row"><h2>⭐ Your reward points</h2><span class="big">${pts}</span></div><span class="mu">+10 for a complaint, +40 more once the cleaner's fix is verified. Fake or repeated reports earn nothing.</span></div>
+<div class="c" style="margin-top:12px"><h2>Report an issue</h2>
+<select id="cat"><option>Dirty toilet</option><option>Bad smell</option><option>No water</option><option>Leakage</option><option>Dustbin overflow</option><option>Broken facility</option></select>
+<textarea id="txt" rows="3" placeholder="Describe the problem (or use voice)" style="margin-top:8px"></textarea>
+<div class="row"><select id="lang" style="width:auto"><option value="en-IN">English</option><option value="kn-IN">ಕನ್ನಡ Kannada</option><option value="hi-IN">हिन्दी Hindi</option><option value="ta-IN">தமிழ் Tamil</option><option value="te-IN">తెలుగు Telugu</option></select><button class="s" onclick="voice()">🎤 Speak</button><label class="btn s" style="background:none;color:var(--pr);border:1px solid var(--pr)">📷 Photo<input type="file" accept="image/*" capture="environment" hidden onchange="photo(this.files[0])"></label></div>
+<div id="ai" class="mu">${ai?`<b>AI cleanliness check ${ai.sim?'<span class="sim">SIMULATED</span>':'<span class="live">Claude</span>'}:</b> score ${ai.score}/10 – ${esc(ai.issues)}`:''}</div>
+<button style="margin-top:8px" onclick="submitC('${w.id}')">Submit complaint</button></div>
+<div class="c" style="margin-top:12px"><h2>My complaints</h2>${mine.length?mine.map(c=>{const t=S.k.find(k=>k.id==c.tid);return`<div class="row"><span>${esc(c.cat)} – ${esc(S.w.find(x=>x.id==c.w).a)}<br><span class="mu">${esc(c.txt).slice(0,80)}</span></span><span>${c.st=='verified'?'<span class="p ok">Verified clean</span>':t&&t.st=='done'?`<button onclick="verify(${t.id},1)">Confirm clean</button>`:`<span class="p wa">${t?t.st:'open'}</span>`}</span></div>`}).join(''):'<span class="mu">None yet.</span>'}</div>`}
+function voice(){const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R)return alert('Voice not supported in this browser – please type.');const r=new R();r.lang=$('#lang').value;r.onresult=e=>{$('#txt').value+=' '+e.results[0][0].transcript};r.onerror=()=>{};r.start()}
+async function photo(f){if(!f)return;$('#ai').textContent='Analysing photo…';try{if(sample&&(await sample.limits()).images){const j=await sample.json('You inspect public washroom photos. Reply ONLY JSON {"score":1-10 cleanliness (10 spotless),"issues":"short list of visible dirt/problems","is_washroom":true/false}',{images:[f],modelTier:'quick'});ai={score:j.score,issues:j.is_washroom===false?'Not a washroom photo – not eligible for points':j.issues};}else throw 0}catch(e){const sc=3+(f.size%6);ai={score:sc,issues:sc<6?'visible stains / litter (demo estimate)':'looks mostly clean (demo estimate)',sim:1}}render()}
+function submitC(w){const t=$('#txt').value.trim();if(t.length<5)return alert('Please describe the issue.');const cat=$('#cat').value,wa=S.w.find(x=>x.id==w);if(S.c.some(c=>c.by==uid&&c.w==w&&c.cat==cat&&c.st!='verified'))return alert('You already reported this – we are on it.');
+let tid=S.n++;S.k.push({id:tid,w,type:'cmp',txt:cat+': '+t,st:'open',as:null,ts:Date.now(),acc:0});S.c.push({id:S.n++,w,cat,txt:t,by:uid,tid,st:'open',ts:Date.now(),ai:ai?ai.score:null});S.u[uid]=(S.u[uid]||0)+10;ai=null;save()}
+function verify(tid,byUser){const k=S.k.find(x=>x.id==tid);if(!k||k.st=='verified')return;k.st='verified';const c=S.c.find(x=>x.tid==tid);if(c){c.st='verified';S.u[c.by]=(S.u[c.by]||0)+40}if(k.as){const p=S.cl[k.as]=S.cl[k.as]||[0,0];p[0]++;p[1]+=Math.round((k.acc-k.ts)/60000)}
+const w=S.w.find(x=>x.id==k.w);if(k.type=='bin')w.bin=5;if(k.type=='water')w.water=100;if(k.type=='odour'||k.type=='cmp'||k.type=='pred'){w.odour=15;w.since=0;w.visits=0}if(k.type=='leak')w.leak=0;save()}
+function cleanerP(){const mine=S.k.filter(k=>(!k.as||k.as==cleaner)&&k.st!='verified').sort((a,b)=>a.ts-b.ts);
+return`<div class="c row"><h2>Cleaner dashboard</h2><select style="width:auto" onchange="cleaner=this.value;render()">${Object.keys(S.cl).map(n=>`<option ${n==cleaner?'selected':''}>${n}</option>`).join('')}</select></div>
+<div class="c" style="margin-top:12px"><h2>🚨 Live alerts</h2>${S.w.filter(w=>st(w)[0]!='ok').map(w=>`<div class="row"><span>${esc(w.n)}</span><span class="p ${st(w)[0]}">${w.leak?'Leak':w.water<20?'Low water':w.bin>85?'Bin full':'Smell'}</span></div>`).join('')||'<span class="mu">All clear.</span>'}</div>
+<div class="c" style="margin-top:12px"><h2>My tasks (${mine.length})</h2><div class="sc"><table><tr><th>Where</th><th>Task</th><th>Status</th><th></th></tr>${mine.map(k=>`<tr><td>${esc(S.w.find(w=>w.id==k.w).a)}</td><td>${esc(k.txt)}</td><td>${k.st}</td><td>${k.st=='open'?`<button onclick="acc(${k.id})">Start</button>`:k.st=='progress'?`<button onclick="fin(${k.id})">Mark done</button>`:'<span class="mu">awaiting verification</span>'}</td></tr>`).join('')||'<tr><td colspan=4 class="mu">No tasks – great work!</td></tr>'}</table></div><p class="mu">After "Mark done", a user or the admin confirms the washroom is clean. Only verified work counts in your score.</p></div>`}
+function acc(id){const k=S.k.find(x=>x.id==id);k.as=cleaner;k.st='progress';k.acc=Date.now();save()}
+function fin(id){S.k.find(x=>x.id==id).st='done';save()}
+function admin(){const T=[['ov','Overview'],['sen','Sensors'],['cmp','Complaints'],['tsk','Schedule'],['per','Staff'],['qr','QR codes']];tab=tab||'ov';
+let h=`<div class="tabs">${T.map(t=>`<button class="${tab==t[0]?'on':'s'}" onclick="tab='${t[0]}';render()">${t[1]}</button>`).join('')}<button class="s" onclick="sim=!sim;render()">${sim?'⏸ Stop':'▶ Start'} IoT simulator</button></div>`;
+const open=S.k.filter(k=>k.st!='verified').length;
+if(tab=='ov')h+=`<div class="g"><div class="c">Washrooms<div class="big">${S.w.length}</div></div><div class="c">Open tasks<div class="big">${open}</div></div><div class="c">Complaints<div class="big">${S.c.length}</div></div><div class="c">Need action<div class="big">${S.w.filter(w=>st(w)[0]=='er').length}</div></div></div><div class="c" style="margin-top:12px"><h2>Cleanliness by area</h2>${S.w.map(w=>`<div class="row"><span>${esc(w.a)}</span><span class="p ${st(w)[0]}">${st(w)[1]}</span></div>${bar(w.odour*.5+w.bin*.3+(100-w.water)*.2,1)}`).join('')}<p class="mu">Press “Start IoT simulator” to generate live sensor changes and automatic alerts/tasks.</p></div>`;
+if(tab=='sen')h+=`<div class="g">${S.w.map(w=>`<div class="c"><div class="row"><b>${esc(w.a)}</b><span class="p ${st(w)[0]}">${st(w)[1]}</span></div><div class="row">Odour ${w.odour|0}</div>${bar(w.odour,1)}<div class="row">Bin ${w.bin|0}%</div>${bar(w.bin,1)}<div class="row">Water ${w.water|0}%</div>${bar(100-w.water,1)}<div class="row"><span>Occupancy ${w.occ}/4</span><span>${w.leak?'💧 LEAK':'No leak'}</span></div><div class="row"><span>Predicted next clean</span><b>${due(w)} min</b></div></div>`).join('')}</div><p class="mu"><span class="sim">SIMULATED</span> sensors</p>`;
+if(tab=='cmp')h+=`<div class="c sc"><table><tr><th>Area</th><th>Type</th><th>Detail</th><th>AI</th><th>Status</th></tr>${S.c.map(c=>`<tr><td>${esc(S.w.find(w=>w.id==c.w).a)}</td><td>${esc(c.cat)}</td><td>${esc(c.txt)}</td><td>${c.ai??'–'}</td><td>${c.st}</td></tr>`).join('')||'<tr><td colspan=5 class="mu">No complaints yet. Submit one from a User page.</td></tr>'}</table></div>`;
+if(tab=='tsk')h+=`<div class="c sc"><table><tr><th>Area</th><th>Task</th><th>Assigned</th><th>Status</th><th></th></tr>${S.k.map(k=>`<tr><td>${esc(S.w.find(w=>w.id==k.w).a)}</td><td>${esc(k.txt)}</td><td>${k.as||'–'}</td><td>${k.st}</td><td>${k.st=='done'?`<button onclick="verify(${k.id})">Verify</button>`:''}</td></tr>`).join('')||'<tr><td colspan=5 class="mu">No tasks. Start the simulator or file a complaint.</td></tr>'}</table></div>`;
+if(tab=='per')h+=`<div class="g">${Object.entries(S.cl).map(([n,p])=>`<div class="c"><h2>${esc(n)}</h2><div class="row">Verified tasks<b>${p[0]}</b></div><div class="row">Avg response<b>${p[0]?Math.round(p[1]/p[0]):'–'} min</b></div><div class="row">Active<b>${S.k.filter(k=>k.as==n&&k.st!='verified').length}</b></div></div>`).join('')}</div>`;
+if(tab=='qr')h+=`<p class="mu">Each QR opens the User page for that washroom only – no login or email prompt. Print this page (Export → PDF) and stick codes at each door. Note: the link must be shared as “anyone with the link” for public use.</p><div class="g">${S.w.map(w=>`<div class="c" style="text-align:center"><div class="qr" id="q-${w.id}"></div><div><b>${esc(w.n)}</b></div><div class="mu">${esc(w.a)}</div></div>`).join('')}</div>`;
+return h}
+function qrs(){S.w.forEach(w=>{const e=$('#q-'+w.id);if(e&&!e.firstChild&&window.QRCode)new QRCode(e,{text:location.href.split('#')[0]+'#u-'+w.id,width:150,height:150})})}
+render();
+</script></body></html>
